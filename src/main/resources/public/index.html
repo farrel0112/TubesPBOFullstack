@@ -1,0 +1,810 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <title>Sistem Absensi TELU</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <!-- Font optional -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700&display=swap" rel="stylesheet">
+
+    <link rel="stylesheet" href="assets/css/style.css">
+    <script src="assets/js/app.js" defer></script>
+</head>
+<body>
+<div id="app">
+
+    <!-- HEADER GLOBAL -->
+    <header class="topbar">
+        <div class="topbar-left">
+            <button class="btn-menu" id="btn-menu">☰</button>
+            <div class="brand">
+                <div class="brand-icon">A</div>
+                <div>
+                    <div class="brand-title">Absensi TELU</div>
+                    <div class="brand-subtitle">Presensi Dosen &amp; Mahasiswa</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="topbar-right">
+            <div class="user-pill" id="user-pill" style="display:none;">
+                <div class="user-info">
+                    <span id="user-name">Nama User</span>
+                    <small id="user-role">ROLE</small>
+                </div>
+                <button class="btn-ghost" id="btn-logout">Keluar</button>
+            </div>
+        </div>
+    </header>
+
+    <!-- KONTEN UTAMA -->
+    <main class="layout">
+
+        <!-- SIDEBAR -->
+        <aside class="sidebar" id="sidebar">
+            <nav class="sidebar-nav">
+                <!-- Hanya untuk yang belum login -->
+                <div class="sidebar-section-label">Umum</div>
+                <button class="nav-item active" data-screen="login-screen" data-role="GUEST" id="nav-login">
+                    <span>🔐</span> <span>Login</span>
+                </button>
+
+                <!-- Dashboard bisa untuk semua role yang sudah login -->
+                <button class="nav-item" data-screen="dashboard-screen" data-role="ALL" id="nav-dashboard">
+                    <span>🏠</span> <span>Dashboard</span>
+                </button>
+
+                <!-- Menu ADMIN -->
+                <div class="sidebar-section-label">Admin</div>
+                <button class="nav-item" data-screen="kelola-dosen-screen" data-role="ADMIN" id="nav-dosen">
+                    <span>👨‍🏫</span> <span>Kelola Dosen</span>
+                </button>
+                <button class="nav-item" data-screen="kelola-mahasiswa-screen" data-role="ADMIN" id="nav-mahasiswa">
+                    <span>👨‍🎓</span> <span>Kelola Mahasiswa</span>
+                </button>
+                <button class="nav-item" data-screen="kelola-kelas-screen" data-role="ADMIN" id="nav-kelas">
+                    <span>🏫</span> <span>Kelola Kelas</span>
+                </button>
+
+                <button class="nav-item" data-screen="kelola-mk-screen" data-role="ADMIN" id="nav-mk">
+                    <span>📚</span> <span>Kelola Mata Kuliah</span>
+                </button>
+                <button class="nav-item" data-screen="edit-absensi-screen" data-role="ADMIN" id="nav-edit-absensi">
+                    <span>🛠</span> <span>Perbaiki Absensi</span>
+                </button>
+
+                <!-- Menu DOSEN (Admin juga boleh akses) -->
+                <div class="sidebar-section-label">Dosen</div>
+                <button class="nav-item" data-screen="input-presensi-screen" data-role="DOSEN" id="nav-input-presensi">
+                    <span>✏️</span> <span>Input Absensi</span>
+                </button>
+                <button class="nav-item" data-screen="rekap-screen" data-role="ADMIN_DOSEN" id="nav-rekap">
+                    <span>📊</span> <span>Rekap Absensi</span>
+                </button>
+                <button class="nav-item" data-screen="laporan-screen" data-role="ADMIN_DOSEN" id="nav-laporan">
+                    <span>📝</span> <span>Cetak Laporan</span>
+                </button>
+
+                <!-- Menu MAHASISWA (Admin juga boleh akses) -->
+                <div class="sidebar-section-label">Mahasiswa</div>
+                <button class="nav-item" data-screen="absensi-online-screen" data-role="MAHASISWA" id="nav-absensi-online">
+                    <span>✅</span> <span>Absensi Online</span>
+                </button>
+                <button class="nav-item" data-screen="riwayat-screen" data-role="MAHASISWA" id="nav-riwayat">
+                    <span>📜</span> <span>Riwayat Absensi</span>
+                </button>
+            </nav>
+
+            <div class="sidebar-footer">
+                <small>API: <span>http://localhost:8001</span></small>
+            </div>
+        </aside>
+
+        <!-- AREA SCREEN -->
+        <section class="content">
+
+            <!-- ========== LOGIN (semua role) ========== -->
+            <section id="login-screen" class="screen screen-active">
+                <!-- CARD LOGIN -->
+                <div class="card card-floating">
+                    <h2>Masuk ke Sistem Absensi</h2>
+                    <p class="muted">
+                        Login sebagai <strong>Admin</strong>, <strong>Dosen</strong>, atau <strong>Mahasiswa</strong> menggunakan akun masing-masing.
+                    </p>
+
+                    <div id="login-error" class="alert alert-danger" style="display:none;"></div>
+
+                    <form id="form-login" class="form">
+                        <label class="form-group">
+                            <span>Username / NIM / NIP</span>
+                            <input type="text" name="username" placeholder="mis: admin / 130119xxxx / 1987xxxx" required>
+                        </label>
+
+                        <label class="form-group">
+                            <span>Password</span>
+                            <input type="password" name="password" placeholder="••••••••" required>
+                        </label>
+
+                        <button type="submit" class="btn-primary">
+                            <span>Masuk</span>
+                            <span class="btn-icon">→</span>
+                        </button>
+                    </form>
+
+                    <p class="footnote">
+                        Role user (Admin / Dosen / Mahasiswa) ditentukan oleh backend berdasarkan data di database.
+                    </p>
+                </div>
+
+                <!-- CARD REGISTER: 1 FORM UNTUK 3 ROLE TANPA KELAS -->
+                <div class="card mt-lg">
+                    <div class="card-header">
+                        <h3>Buat Akun Baru</h3>
+                    </div>
+
+                    <!-- PILIH ROLE -->
+                    <p class="muted">Pilih jenis akun yang ingin didaftarkan:</p>
+                    <div class="form-inline">
+                        <button type="button" class="btn-secondary" id="btn-role-dosen">Dosen</button>
+                        <button type="button" class="btn-secondary" id="btn-role-mhs">Mahasiswa</button>
+                    </div>
+
+                    <p class="footnote" id="register-role-desc">
+                        Pilih role terlebih dahulu untuk mengisi data akun.
+                    </p>
+
+                    <!-- 1 FORM UNTUK SEMUA ROLE -->
+                    <form id="form-register" class="form grid-2">
+                        <!-- ROLE YANG DIPILIH -->
+                        <input type="hidden" name="role" id="register-role" value="">
+
+                        <!-- FIELD UMUM (SEMUA ROLE) -->
+                        <label class="form-group">
+                            <span>Username</span>
+                            <input type="text" name="username" placeholder="username login" required>
+                        </label>
+
+                        <label class="form-group">
+                            <span>Password</span>
+                            <input type="password" name="password" placeholder="••••••••" required>
+                        </label>
+
+                        <!-- FIELD ADMIN SAJA -->
+                        <div class="form-group register-group register-admin" style="display:none;">
+                            <span>Nama Admin</span>
+                            <input type="text" name="namaAdmin" placeholder="Nama admin">
+                        </div>
+
+                        <!-- FIELD DOSEN SAJA -->
+                        <div class="form-group register-group register-dosen" style="display:none;">
+                            <span>NIP Dosen</span>
+                            <input type="text" name="nip" placeholder="mis: 1987xxxx">
+                        </div>
+
+                        <div class="form-group register-group register-dosen" style="display:none;">
+                            <span>Nama Dosen</span>
+                            <input type="text" name="namaDosen" placeholder="Nama lengkap dosen">
+                        </div>
+
+                        <!-- FIELD MAHASISWA SAJA -->
+                        <div class="form-group register-group register-mhs" style="display:none;">
+                            <span>NIM Mahasiswa</span>
+                            <input type="text" name="nim" placeholder="mis: 130119xxxx">
+                        </div>
+
+                        <div class="form-group register-group register-mhs" style="display:none;">
+                            <span>Nama Mahasiswa</span>
+                            <input type="text" name="namaMhs" placeholder="Nama lengkap mahasiswa">
+                        </div>
+
+                        <div class="form-group register-group register-mhs" style="display:none;">
+                            <span>Program Studi</span>
+                            <input type="text" name="prodi" placeholder="mis: Informatika">
+                        </div>
+
+                        <button type="submit" class="btn-primary mt-md">
+                            <span>Buat Akun</span>
+                        </button>
+                    </form>
+
+                    <div id="register-success" class="alert alert-success" style="display:none;"></div>
+                    <div id="register-error" class="alert alert-danger" style="display:none;"></div>
+                </div>
+            </section>
+
+            <!-- ========== DASHBOARD (semua role login) ========== -->
+            <section id="dashboard-screen" class="screen">
+                <h2>Dashboard Ringkasan</h2>
+                <p class="muted">
+                    Gambaran umum data dosen, mahasiswa, kelas, dan presensi.
+                    Isi angka diambil dari tabel sesuai ERD (DOSEN, MAHASISWA, MATAKULIAH/KELAS, PRESENSI).
+                </p>
+
+                <div id="dashboard-error" class="alert alert-danger" style="display:none;"></div>
+
+                <div class="grid">
+                    <div class="stat-card">
+                        <div class="stat-label">Total Dosen</div>
+                        <div class="stat-value" id="stat-dosen">-</div>
+                        <div class="stat-sub">Tabel <code>DOSEN</code> (nip, nama_dosen, ...)</div>
+                    </div>
+
+                    <div class="stat-card">
+                        <div class="stat-label">Total Mahasiswa</div>
+                        <div class="stat-value" id="stat-mahasiswa">-</div>
+                        <div class="stat-sub">Tabel <code>MAHASISWA</code> (nim, nama_mahasiswa, ...)</div>
+                    </div>
+
+                    <div class="stat-card">
+                        <div class="stat-label">Total Kelas</div>
+                        <div class="stat-value" id="stat-kelas">-</div>
+                        <div class="stat-sub">Tabel <code>KELAS</code> (id_kelas, kode_mk, nip, ...)</div>
+                    </div>
+
+                    <div class="stat-card">
+                        <div class="stat-label">Total Presensi</div>
+                        <div class="stat-value" id="stat-presensi">-</div>
+                        <div class="stat-sub">Tabel <code>PRESENSI</code> (id_absensi, id_kelas, nim, ...)</div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- ========== ADMIN: KELOLA DOSEN ========== -->
+            <section id="kelola-dosen-screen" class="screen">
+                <h2>Kelola Data Dosen</h2>
+                <p class="muted">
+                    Admin dapat menambah, mengedit, dan menghapus data dosen (tabel <code>DOSEN</code>),
+                    sekaligus mengelola akun login dosen.
+                </p>
+
+                <div class="card">
+                    <form id="form-dosen" class="form grid-2">
+                        <input type="hidden" name="mode" value="create">
+                        <input type="hidden" name="idDosen">
+
+                        <label class="form-group">
+                            <span>NIP</span>
+                            <input type="text" name="nip" required>
+                        </label>
+
+                        <label class="form-group">
+                            <span>Nama Dosen</span>
+                            <input type="text" name="nama_dosen" required>
+                        </label>
+
+                        <!-- Tambahan untuk mendukung username & password dosen -->
+                        <label class="form-group">
+                            <span>Username Login</span>
+                            <input type="text" name="username" placeholder="username dosen">
+                        </label>
+
+                        <label class="form-group">
+                            <span>Password Login</span>
+                            <input type="password" name="password" placeholder="••••••••">
+                        </label>
+
+                        <button type="submit" class="btn-primary mt-md">
+                            <span id="btn-dosen-text">Tambah Dosen</span>
+                        </button>
+                    </form>
+
+                    <div id="dosen-error" class="alert alert-danger" style="display:none;"></div>
+                    <div id="dosen-success" class="alert alert-success" style="display:none;"></div>
+
+                    <div class="table-wrapper mt-md">
+                        <table class="table">
+                            <thead>
+                            <tr>
+                                <th>NIP</th>
+                                <th>Nama Dosen</th>
+                                <th>Aksi</th>
+                            </tr>
+                            </thead>
+                            <tbody id="dosen-body">
+                            <tr>
+                                <td colspan="3" class="muted text-center">Memuat data dosen...</td>
+                            </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </section>
+
+            <!-- ========== ADMIN: KELOLA MAHASISWA ========== -->
+            <section id="kelola-mahasiswa-screen" class="screen">
+                <h2>Kelola Data Mahasiswa</h2>
+                <p class="muted">
+                    Admin dapat menambah, mengedit, dan menghapus data mahasiswa (tabel <code>MAHASISWA</code>),
+                    sekaligus mengelola akun login mahasiswa.
+                </p>
+
+                <div class="card">
+                    <form id="form-mahasiswa" class="form grid-2">
+                        <input type="hidden" name="mode" value="create">
+                        <input type="hidden" name="idMahasiswa">
+
+                        <label class="form-group">
+                            <span>NIM</span>
+                            <input type="text" name="nim" required>
+                        </label>
+
+                        <label class="form-group">
+                            <span>Nama Mahasiswa</span>
+                            <input type="text" name="nama_mahasiswa" required>
+                        </label>
+
+                        <!-- Tambahan agar sesuai dengan kebutuhan backend: prodi, username, password -->
+                        <label class="form-group">
+                            <span>Program Studi</span>
+                            <input type="text" name="prodi" placeholder="mis: Informatika">
+                        </label>
+
+                        <label class="form-group">
+                            <span>Username Login</span>
+                            <input type="text" name="username" placeholder="username mahasiswa">
+                        </label>
+
+                        <label class="form-group">
+                            <span>Password Login</span>
+                            <input type="password" name="password" placeholder="••••••••">
+                        </label>
+
+                        <button type="submit" class="btn-primary mt-md">
+                            <span id="btn-mhs-text">Tambah Mahasiswa</span>
+                        </button>
+                    </form>
+
+                    <div id="mhs-error" class="alert alert-danger" style="display:none;"></div>
+                    <div id="mhs-success" class="alert alert-success" style="display:none;"></div>
+
+                    <div class="table-wrapper mt-md">
+                        <table class="table">
+                            <thead>
+                            <tr>
+                                <th>NIM</th>
+                                <th>Nama Mahasiswa</th>
+                                <th>Program Studi</th>
+                                <th>Aksi</th>
+                            </tr>
+                            </thead>
+                            <tbody id="mhs-body">
+                            <tr>
+                                <td colspan="3" class="muted text-center">Memuat data mahasiswa...</td>
+                            </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </section>
+
+            <!-- ========== ADMIN: KELOLA KELAS ========== -->
+            <section id="kelola-kelas-screen" class="screen">
+                <h2>Kelola Data Kelas</h2>
+                <p class="muted">
+                    Admin dapat menambah, mengedit, dan menghapus data kelas. 
+                    Satu kelas dapat memiliki beberapa mata kuliah.
+                </p>
+
+                <div class="card">
+                    <form id="form-kelas" class="form grid-2">
+                        <input type="hidden" name="mode" value="create">
+                        <input type="hidden" name="idKelas">
+
+                        <label class="form-group">
+                            <span>Kode / Nama Kelas</span>
+                            <input type="text" name="nama_kelas" placeholder="mis: IF-45-01" required>
+                        </label>
+
+                        <label class="form-group">
+                            <span>Angkatan / Tahun</span>
+                            <input type="text" name="angkatan" placeholder="mis: 2023">
+                        </label>
+
+                        <label class="form-group">
+                            <span>Program Studi</span>
+                            <input type="text" name="prodi" placeholder="mis: Informatika">
+                        </label>
+
+                        <button type="submit" class="btn-primary mt-md">
+                            <span id="btn-kelas-text">Tambah Kelas</span>
+                        </button>
+                    </form>
+
+                    <div id="kelas-error" class="alert alert-danger" style="display:none;"></div>
+                    <div id="kelas-success" class="alert alert-success" style="display:none;"></div>
+
+                    <div class="table-wrapper mt-md">
+                        <table class="table">
+                            <thead>
+                            <tr>
+                                <th>ID</th>
+                                <th>Nama Kelas</th>
+                                <th>Angkatan</th>
+                                <th>Prodi</th>
+                                <th>Aksi</th>
+                            </tr>
+                            </thead>
+                            <tbody id="kelas-body">
+                            <tr>
+                                <td colspan="5" class="muted text-center">Memuat data kelas...</td>
+                            </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </section>
+
+            <!-- ========== ADMIN: KELOLA MATA KULIAH ========== -->
+            <section id="kelola-mk-screen" class="screen">
+                <h2>Kelola Data Mata Kuliah</h2>
+                <p class="muted">
+                    Admin dapat menambah, mengedit, dan menghapus data mata kuliah. 
+                    Setiap mata kuliah dihubungkan dengan salah satu kelas (satu kelas bisa memiliki banyak mata kuliah).
+                </p>
+
+                <div class="card">
+                    <form id="form-mk" class="form grid-2">
+                        <input type="hidden" name="mode" value="create">
+                        <input type="hidden" name="idMk">
+
+                        <!-- KODE & NAMA -->
+                        <label class="form-group">
+                            <span>Kode MK</span>
+                            <input type="text" name="kode_mk" required>
+                        </label>
+
+                        <label class="form-group">
+                            <span>Nama Mata Kuliah</span>
+                            <input type="text" name="nama_mk" required>
+                        </label>
+
+                        <!-- SKS & KELAS -->
+                        <label class="form-group">
+                            <span>SKS</span>
+                            <input type="number" name="sks" min="1" max="6" value="3">
+                        </label>
+
+                        <label class="form-group">
+                            <span>Kelas</span>
+                            <select name="id_kelas" id="mk-kelas" required>
+                                <option value="">Pilih kelas...</option>
+                            </select>
+                            <small class="muted">1 kelas dapat memiliki beberapa mata kuliah.</small>
+                        </label>
+
+                        <!-- TAHUN AJARAN & SEMESTER -->
+                        <label class="form-group">
+                            <span>Tahun Ajaran</span>
+                            <input type="text" name="tahun_ajaran" placeholder="mis: 2024/2025" required>
+                        </label>
+
+                        <label class="form-group">
+                            <span>Semester</span>
+                            <select name="semester" required>
+                                <option value="">Pilih semester...</option>
+                                <option value="GANJIL">Ganjil</option>
+                                <option value="GENAP">Genap</option>
+                            </select>
+                        </label>
+
+                        <!-- DOSEN PENGAMPU MULTI SELECT -->
+                        <label class="form-group">
+                            <span>Dosen Pengampu</span>
+                            <select name="nips" id="mk-dosen" multiple>
+                                <!-- opsi diisi dari JS (loadDosen) -->
+                            </select>
+                            <small class="muted">
+                                Tahan Ctrl (atau Command di Mac) untuk memilih lebih dari satu dosen.
+                            </small>
+                        </label>
+
+                        <button type="submit" class="btn-primary mt-md">
+                            <span id="btn-mk-text">Tambah Mata Kuliah</span>
+                        </button>
+                    </form>
+
+                    <div id="mk-error" class="alert alert-danger" style="display:none;"></div>
+                    <div id="mk-success" class="alert alert-success" style="display:none;"></div>
+
+                    <div class="table-wrapper mt-md">
+                        <table class="table">
+                            <thead>
+                            <tr>
+                                <th>Kode MK</th>
+                                <th>Nama Mata Kuliah</th>
+                                <th>SKS</th>
+                                <th>Kelas</th>
+                                <th>Dosen Pengampu</th>
+                                <th>Aksi</th>
+                            </tr>
+                            </thead>
+                            <tbody id="mk-body">
+                            <tr>
+                                <td colspan="5" class="muted text-center">Memuat data mata kuliah...</td>
+                            </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </section>
+
+            <!-- ========== DOSEN/ADMIN: INPUT PRESENSI ========== -->
+            <section id="input-presensi-screen" class="screen">
+                <h2>Input Absensi Mahasiswa</h2>
+                <p class="muted">
+                    Dosen mencatat kehadiran mahasiswa (HADIR/IZIN/ALFA) per pertemuan.<br>
+                    Data disimpan ke tabel <code>PRESENSI</code> (id_absensi, id_kelas, nim, status, pertemuan_ke, tanggal, jam).
+                </p>
+
+                <div class="card">
+                    <form id="form-input-presensi" class="form grid-2">
+                        <label class="form-group">
+                            <span>Kelas</span>
+                            <select name="id_kelas" id="select-kelas" required>
+                                <option value="">Pilih kelas...</option>
+                            </select>
+                            <small class="muted">Diisi dari tabel <code>KELAS</code>.</small>
+                        </label>
+
+                        <label class="form-group">
+                            <span>NIM Mahasiswa</span>
+                            <input type="text" name="nim" placeholder="NIM" required>
+                        </label>
+
+                        <label class="form-group">
+                            <span>Status Presensi</span>
+                            <select name="status" required>
+                                <option value="HADIR">Hadir</option>
+                                <option value="IZIN">Izin</option>
+                                <option value="ALFA">Alfa</option>
+                            </select>
+                        </label>
+
+                        <label class="form-group">
+                            <span>Pertemuan ke-</span>
+                            <input type="number" name="pertemuan_ke" min="1" max="20" value="1" required>
+                        </label>
+
+                        <label class="form-group">
+                            <span>Tanggal (opsional)</span>
+                            <input type="date" name="tanggal">
+                        </label>
+                    </form>
+
+                    <div id="input-presensi-success" class="alert alert-success" style="display:none;"></div>
+                    <div id="input-presensi-error" class="alert alert-danger" style="display:none;"></div>
+
+                    <button id="btn-simpan-presensi" class="btn-primary mt-md">
+                        <span>Simpan Presensi</span>
+                    </button>
+                </div>
+            </section>
+
+            <!-- ========== DOSEN/ADMIN: REKAP ABSENSI ========== -->
+            <section id="rekap-screen" class="screen">
+                <h2>Rekap Absensi</h2>
+                <p class="muted">Lihat daftar kehadiran mahasiswa berdasarkan kelas dan tanggal.</p>
+
+                <div class="card">
+                    <form id="form-rekap" class="form form-inline">
+                        <label class="form-group">
+                            <span>Kelas</span>
+                            <select name="id_kelas" id="rekap-kelas" required>
+                                <option value="">Pilih kelas...</option>
+                            </select>
+                        </label>
+                        <label class="form-group">
+                            <span>Tanggal</span>
+                            <input type="date" name="tanggal" required>
+                        </label>
+                        <button type="submit" class="btn-secondary">
+                            <span>Lihat Rekap</span>
+                        </button>
+                    </form>
+
+                    <div id="rekap-error" class="alert alert-danger" style="display:none;"></div>
+
+                    <div class="table-wrapper mt-md">
+                        <table class="table">
+                            <thead>
+                            <tr>
+                                <th>NIM</th>
+                                <th>Nama Mahasiswa</th>
+                                <th>Status</th>
+                                <th>Pertemuan</th>
+                                <th>Waktu</th>
+                            </tr>
+                            </thead>
+                            <tbody id="rekap-body">
+                            <tr>
+                                <td colspan="5" class="muted text-center">Silakan pilih kelas &amp; tanggal terlebih dahulu.</td>
+                            </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </section>
+
+            <!-- ========== ADMIN: PERBAIKI ABSENSI ========== -->
+            <section id="edit-absensi-screen" class="screen">
+                <h2>Perbaiki Data Absensi</h2>
+                <p class="muted">Admin dapat mencari dan mengoreksi data absensi yang salah input.</p>
+
+                <div class="card">
+                    <form id="form-cari-absensi" class="form form-inline">
+                        <label class="form-group">
+                            <span>NIM</span>
+                            <input type="text" name="nim" placeholder="opsional">
+                        </label>
+                        <label class="form-group">
+                            <span>Kelas</span>
+                            <select name="id_kelas" id="edit-kelas">
+                                <option value="">Semua kelas</option>
+                            </select>
+                        </label>
+                        <label class="form-group">
+                            <span>Tanggal</span>
+                            <input type="date" name="tanggal">
+                        </label>
+                        <button type="submit" class="btn-secondary">
+                            <span>Cari Absensi</span>
+                        </button>
+                    </form>
+
+                    <div id="edit-absensi-error" class="alert alert-danger" style="display:none;"></div>
+                    <div id="edit-absensi-success" class="alert alert-success" style="display:none;"></div>
+
+                    <div class="table-wrapper mt-md">
+                        <table class="table">
+                            <thead>
+                            <tr>
+                                <th>ID</th>
+                                <th>NIM</th>
+                                <th>ID Kelas</th>
+                                <th>Tanggal</th>
+                                <th>Status</th>
+                                <th>Aksi</th>
+                            </tr>
+                            </thead>
+                            <tbody id="edit-absensi-body">
+                            <tr>
+                                <td colspan="6" class="muted text-center">Belum ada pencarian.</td>
+                            </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </section>
+
+            <!-- ========== MAHASISWA (+ Admin): ABSENSI ONLINE ========== -->
+            <section id="absensi-online-screen" class="screen">
+                <h2>Absensi Online Mahasiswa</h2>
+                <p class="muted">
+                    Mahasiswa melakukan absensi sendiri pada kelas yang sedang berlangsung.
+                    Backend akan menyimpan ke tabel <code>PRESENSI</code> dengan NIM dari akun login.
+                </p>
+
+                <div class="card">
+                            <form id="form-absensi-online" class="form grid-2">
+                                <label class="form-group">
+                                    <span>Kelas</span>
+                                    <select name="id_kelas" id="online-kelas" required>
+                                        <option value="">Pilih kelas yang sedang berlangsung...</option>
+                                    </select>
+                                </label>
+
+                                <label class="form-group">
+                                    <span>Pertemuan ke-</span>
+                                    <input type="number" name="pertemuan_ke" min="1" max="20" required>
+                                </label>
+                                <label class="form-group">
+                                    <span>Status Kehadiran</span>
+                                    <select name="status" id="online-status" required>
+                                        <option value="">Pilih status...</option>
+                                        <option value="HADIR">Hadir</option>
+                                        <option value="IZIN">Izin</option>
+                                        <option value="SAKIT">Sakit</option>
+                                        <option value="ALFA">Alfa</option>
+                                    </select>
+                                </label>
+                            </form>
+                    <div id="online-success" class="alert alert-success" style="display:none;"></div>
+                    <div id="online-error" class="alert alert-danger" style="display:none;"></div>
+
+                    <button id="btn-absen-online" class="btn-primary mt-md">
+                        <span>Absen Sekarang</span>
+                    </button>
+                </div>
+            </section>
+
+            <!-- ========== MAHASISWA: RIWAYAT ABSENSI ========== -->
+            <section id="riwayat-screen" class="screen">
+                <h2>Riwayat Absensi Mahasiswa</h2>
+                <p class="muted">
+                    Mahasiswa dapat melihat riwayat kehadirannya berdasarkan mata kuliah dan pertemuan.
+                    Data diambil dari tabel <code>PRESENSI</code> (join ke MATAKULIAH / KELAS).
+                </p>
+
+                <div class="card">
+                    <form id="form-riwayat" class="form form-inline">
+                        <label class="form-group">
+                            <span>NIM Mahasiswa</span>
+                            <input type="text" name="nim" placeholder="mis: 130119xxxx" required>
+                        </label>
+                        <button type="submit" class="btn-secondary">
+                            <span>Ambil Riwayat</span>
+                        </button>
+                    </form>
+
+                    <div id="riwayat-error" class="alert alert-danger" style="display:none;"></div>
+
+                    <div class="table-wrapper mt-md">
+                        <table class="table">
+                            <thead>
+                            <tr>
+                                <th>Mata Kuliah</th>
+                                <th>Pertemuan</th>
+                                <th>Status</th>
+                                <th>Tanggal</th>
+                                <th>Jam</th>
+                            </tr>
+                            </thead>
+                            <tbody id="riwayat-body">
+                            <tr>
+                                <td colspan="5" class="muted text-center">
+                                    Belum ada data. Cari berdasarkan NIM terlebih dahulu.
+                                </td>
+                            </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </section>
+
+            <!-- ========== ADMIN/DOSEN: CETAK LAPORAN ========== -->
+            <section id="laporan-screen" class="screen">
+                <h2>Cetak / Unduh Laporan Absensi</h2>
+                <p class="muted">
+                    Admin dan Dosen dapat mengekspor laporan absensi ke PDF / Excel berdasarkan kelas dan rentang tanggal.
+                </p>
+
+                <div class="card">
+                    <form id="form-laporan" class="form form-inline">
+                        <label class="form-group">
+                            <span>Kelas</span>
+                            <select name="id_kelas" id="laporan-kelas" required>
+                                <option value="">Pilih kelas...</option>
+                            </select>
+                        </label>
+                        <label class="form-group">
+                            <span>Dari Tanggal</span>
+                            <input type="date" name="from" required>
+                        </label>
+                        <label class="form-group">
+                            <span>Sampai Tanggal</span>
+                            <input type="date" name="to" required>
+                        </label>
+                        <label class="form-group">
+                            <span>Format</span>
+                            <select name="format" required>
+                                <option value="pdf">PDF</option>
+                                <option value="excel">Excel</option>
+                            </select>
+                        </label>
+                        <button type="submit" class="btn-primary">
+                            <span>Unduh Laporan</span>
+                        </button>
+                    </form>
+
+                    <div id="laporan-error" class="alert alert-danger" style="display:none;"></div>
+                </div>
+            </section>
+
+        </section>
+    </main>
+</div>
+</body>
+</html>
