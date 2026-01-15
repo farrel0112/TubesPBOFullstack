@@ -49,6 +49,134 @@ public class MatakuliahRepository {
             throw new RuntimeException("Gagal mengambil matakuliah", ex);
         }
     }
+    
+    public List<Matakuliah> findByKelas(int idKelas) {
+        String sql = """
+            SELECT kode_mk, nama_mk, sks, id_kelas, tahun_ajaran, semester
+            FROM matakuliah
+            WHERE id_kelas = ?
+            ORDER BY nama_mk
+        """;
+
+        try (Connection c = connectionProvider.getConnection();
+             PreparedStatement ps = c.prepareStatement(sql)) {
+
+            ps.setInt(1, idKelas);
+            ResultSet rs = ps.executeQuery();
+
+            List<Matakuliah> result = new ArrayList<>();
+            while (rs.next()) {
+                result.add(new Matakuliah(
+                    rs.getString("kode_mk"),
+                    rs.getString("nama_mk"),
+                    rs.getInt("sks"),
+                    rs.getInt("id_kelas"),
+                    rs.getString("tahun_ajaran"),
+                    rs.getString("semester")
+                ));
+            }
+            return result;
+
+        } catch (SQLException e) {
+            throw new RuntimeException("Gagal mengambil matakuliah berdasarkan kelas", e);
+        }
+    }
+    
+    public List<Matakuliah> findByDosen(String nip) {
+        String sql = """
+            SELECT mk.*
+            FROM matakuliah mk
+            JOIN matakuliah_dosen md ON mk.kode_mk = md.kode_mk
+            WHERE md.nip = ?
+        """;
+
+        try (Connection c = connectionProvider.getConnection();
+             PreparedStatement ps = c.prepareStatement(sql)) {
+
+            ps.setString(1, nip);
+            ResultSet rs = ps.executeQuery();
+
+            List<Matakuliah> list = new ArrayList<>();
+            while (rs.next()) {
+                list.add(mapRow(rs));
+            }
+            return list;
+        } catch (SQLException e) {
+            throw new RuntimeException(e);
+        }
+    }
+    
+    public List<Matakuliah> findAllMatkul() {
+        String sql = """
+            SELECT kode_mk, nama_mk, sks, id_kelas, tahun_ajaran, semester
+            FROM matakuliah
+            ORDER BY nama_mk
+        """;
+
+        try (Connection c = connectionProvider.getConnection();
+             PreparedStatement ps = c.prepareStatement(sql);
+             ResultSet rs = ps.executeQuery()) {
+
+            List<Matakuliah> result = new ArrayList<>();
+            while (rs.next()) {
+                result.add(new Matakuliah(
+                    rs.getString("kode_mk"),
+                    rs.getString("nama_mk"),
+                    rs.getInt("sks"),
+                    rs.getInt("id_kelas"),
+                    rs.getString("tahun_ajaran"),
+                    rs.getString("semester")
+                ));
+            }
+            return result;
+
+        } catch (SQLException e) {
+            throw new RuntimeException("Gagal mengambil semua mata kuliah", e);
+        }
+    }
+    
+    public List<Matakuliah> findByDosenAndKelas(String nip, int idKelas) {
+        String sql = """
+            SELECT
+                mk.kode_mk,
+                mk.nama_mk,
+                mk.sks,
+                mk.id_kelas,
+                mk.tahun_ajaran,
+                mk.semester
+            FROM matakuliah mk
+            JOIN matakuliah_dosen md ON md.kode_mk = mk.kode_mk
+            WHERE md.nip = ?
+              AND mk.id_kelas = ?
+            ORDER BY mk.nama_mk
+        """;
+
+        try (
+            Connection c = connectionProvider.getConnection();
+            PreparedStatement ps = c.prepareStatement(sql)
+        ) {
+            ps.setString(1, nip);
+            ps.setInt(2, idKelas);
+
+            ResultSet rs = ps.executeQuery();
+            List<Matakuliah> result = new ArrayList<>();
+            while (rs.next()) {
+                result.add(new Matakuliah(
+                    rs.getString("kode_mk"),
+                    rs.getString("nama_mk"),
+                    rs.getInt("sks"),
+                    rs.getInt("id_kelas"),
+                    rs.getString("tahun_ajaran"),
+                    rs.getString("semester")
+                ));
+            }
+
+            return result;
+
+        } catch (SQLException e) {
+            throw new RuntimeException("Gagal mengambil mata kuliah dosen", e);
+        }
+    }
 
     public Matakuliah save(Matakuliah mk) {
         String sql = "INSERT INTO matakuliah " +

@@ -2,6 +2,9 @@ package org.tubespbo.api;
 
 import com.google.gson.Gson;
 import com.google.gson.JsonSyntaxException;
+import java.time.LocalDate;
+import java.util.List;
+import java.util.Map;
 import org.tubespbo.domain.Dosen;
 import org.tubespbo.domain.Mahasiswa;
 import org.tubespbo.domain.Matakuliah;
@@ -45,7 +48,11 @@ public class ApiServer {
         });
         before((req, res) -> {
             res.type("application/json");
-            res.header("Access-Control-Allow-Origin", "*");
+
+            // ⚠️ HARUS SPESIFIK, BUKAN *
+            res.header("Access-Control-Allow-Origin", "http://localhost:8001");
+            res.header("Access-Control-Allow-Credentials", "true");
+
             res.header("Access-Control-Allow-Methods", "GET,POST,PUT,DELETE,OPTIONS");
             res.header("Access-Control-Allow-Headers", "Content-Type,Authorization");
         });
@@ -56,6 +63,22 @@ public class ApiServer {
             return "OK";
         });
 
+        before((req, res) -> {
+            LoginResponse user = req.session().attribute("user");
+
+            if (user != null) {
+                req.attribute("role", user.role());
+                req.attribute("id", user.id());
+
+                if ("MAHASISWA".equals(user.role())) {
+                    req.attribute("nim", user.id());
+                }
+
+                if ("DOSEN".equals(user.role())) {
+                    req.attribute("nip", user.id());
+                }
+            }
+        });
 
         exception(IllegalArgumentException.class, (ex, req, res) -> {
             res.status(400);
@@ -74,6 +97,7 @@ public class ApiServer {
                 throw new IllegalArgumentException("Username dan password wajib diisi");
             }
             LoginResponse response = authService.login(request.username, request.password);
+            req.session(true).attribute("user", response);
             return response;
         }, gson::toJson);
 
@@ -127,6 +151,32 @@ public class ApiServer {
             return new SuccessResponse("Dosen dihapus");
         }, gson::toJson);
 
+        get("/dosen/kelas", (req, res) -> {
+            String nip = req.attribute("nip");
+            if (nip == null) halt(403);
+
+            return dosenService.getKelasYangDiajar(nip);
+        }, gson::toJson);
+
+        get("/dosen/matakuliah", (req, res) -> {
+            String nip = req.attribute("nip");
+            String idKelasStr = req.queryParams("id_kelas");
+
+            if (nip == null) {
+                res.status(401);
+                return Map.of("message", "Unauthorized");
+            }
+
+            if (idKelasStr == null) {
+                res.status(400);
+                return Map.of("message", "id_kelas wajib");
+            }
+
+            int idKelas = Integer.parseInt(idKelasStr);
+
+            return matakuliahService.getByDosenAndKelas(nip, idKelas);
+        }, gson::toJson);
+
         get("/mahasiswa", (req, res) -> mahasiswaService.list(), gson::toJson);
 
         post("/mahasiswa", (req, res) -> {
@@ -154,7 +204,18 @@ public class ApiServer {
             return saved;
         }, gson::toJson);
 
+        get("/mahasiswa/matakuliah", (req, res) -> {
+            String idKelasStr = req.queryParams("id_kelas");
 
+            if (idKelasStr == null) {
+                res.status(400);
+                return Map.of("message", "id_kelas wajib");
+            }
+
+            int idKelas = Integer.parseInt(idKelasStr);
+
+            return matakuliahService.findByKelas(idKelas);
+        }, gson::toJson);
 
         put("/mahasiswa/:nim", (req, res) -> {
             MahasiswaRequest request = gson.fromJson(req.body(), MahasiswaRequest.class);
@@ -182,6 +243,11 @@ public class ApiServer {
 
                 // ---------- MATAKULIAH (dengan banyak dosen) ----------
         get("/matakuliah", (req, res) -> matakuliahService.list(), gson::toJson);
+        
+        get("/matakuliah/kelas/:idKelas", (req, res) -> {
+            int idKelas = Integer.parseInt(req.params(":idKelas"));
+            return matakuliahService.findByKelas(idKelas);
+        }, gson::toJson);
 
         post("/matakuliah", (req, res) -> {
             MatakuliahRequest body = gson.fromJson(req.body(), MatakuliahRequest.class);
@@ -244,6 +310,21 @@ public class ApiServer {
             String kode = req.params(":kode");
             return matakuliahService.getDosenForMatakuliah(kode);
         }, gson::toJson);
+        
+        get("/matakuliah/rekap", (req, res) -> {
+            String role = req.headers("X-Role");
+            String nip  = req.headers("X-NIP");
+
+            String idKelasStr = req.queryParams("id_kelas");
+            Integer idKelas = null;
+
+            if (idKelasStr != null && !idKelasStr.isBlank()) {
+                idKelas = Integer.valueOf(idKelasStr);
+            }
+
+            return matakuliahService.listUntukUser(role, nip, idKelas);
+        }, gson::toJson);
+
 
         get("/kelas", (req, res) -> kelasService.list(), gson::toJson);
 
@@ -292,6 +373,16 @@ public class ApiServer {
             return new SuccessResponse("Kelas dihapus");
         }, gson::toJson);
 
+        get("/presensi", (req, res) -> {
+            String role = req.attribute("role");
+
+            if (!"ADMIN".equals(role)) {
+                halt(403, "Hanya admin yang boleh mengakses");
+            }
+
+            return presensiService.findAllPresensi();
+        }, gson::toJson);
+
         post("/presensi/dosen", (req, res) -> {
             PresensiInputRequest request = gson.fromJson(req.body(), PresensiInputRequest.class);
             return presensiService.inputOlehDosen(request);
@@ -317,31 +408,146 @@ public class ApiServer {
         }, gson::toJson);
 
         get("/presensi/rekap", (req, res) -> {
-            Integer idKelas = req.queryParams("id_kelas") != null ? Integer.parseInt(req.queryParams("id_kelas")) : null;
-            String tanggal = req.queryParams("tanggal");
-            return presensiService.rekap(idKelas, tanggal);
+            String idKelasParam = req.queryParams("id_kelas");
+            String tanggalParam = req.queryParams("tanggal");
+
+            Integer idKelas = null;
+            if (idKelasParam != null && !idKelasParam.isEmpty()) {
+                idKelas = Integer.valueOf(idKelasParam);
+            }
+
+            LocalDate tanggal = null;
+            if (tanggalParam != null && !tanggalParam.isEmpty()) {
+                tanggal = LocalDate.parse(tanggalParam);
+            }
+
+            List<PresensiResponse> data =
+                presensiService.rekap(idKelas, tanggal);
+
+            res.type("application/json");
+            return gson.toJson(data);
+        });
+        
+        get("/presensi/rekap/matakuliah", (req, res) -> {
+            String kodeMk = req.queryParams("kode_mk");
+            String tanggalStr = req.queryParams("tanggal");
+
+            if (kodeMk == null || tanggalStr == null) {
+                res.status(400);
+                return new ErrorResponse("kode_mk dan tanggal wajib diisi");
+            }
+
+            LocalDate tanggal = LocalDate.parse(tanggalStr);
+
+            return presensiService.rekapByMatakuliah(kodeMk, tanggal);
+
         }, gson::toJson);
 
-        get("/presensi/mahasiswa/:nim", (req, res) -> presensiService.riwayat(req.params(":nim")), gson::toJson);
+        get("/presensi/riwayat", (req, res) -> {
+            String role = req.attribute("role");
+            String nimFromSession = req.attribute("nim");
+            String nimQuery = req.queryParams("nim"); // optional (ADMIN)
 
+            // === MAHASISWA ===
+            if ("MAHASISWA".equals(role)) {
+                if (nimFromSession == null) {
+                    halt(401, "Unauthorized");
+                }
+                return presensiService.riwayat(nimFromSession);
+            }
+
+            // === ADMIN ===
+            if ("ADMIN".equals(role)) {
+                if (nimQuery == null || nimQuery.isBlank()) {
+                    halt(400, "NIM wajib diisi untuk admin");
+                }
+                return presensiService.riwayat(nimQuery);
+            }
+
+            halt(403, "Forbidden");
+            return null;
+        }, gson::toJson);
+        
+        get("/laporan/pdf", (req, res) -> {
+            String role = req.attribute("role");
+
+            if (!"ADMIN".equals(role) && !"DOSEN".equals(role)) {
+                halt(403);
+            }
+
+            int idKelas = Integer.parseInt(req.queryParams("id_kelas"));
+            LocalDate from = LocalDate.parse(req.queryParams("from"));
+            LocalDate to = LocalDate.parse(req.queryParams("to"));
+
+            // ambil data presensi
+            List<LaporanPresensiRow> data =
+                presensiService.getLaporanPresensi(idKelas, from, to);
+
+            // ambil nama kelas (bukan dari data presensi!)
+            String namaKelas = presensiService.getNamaKelas(idKelas);
+
+            byte[] pdf = presensiService.generateLaporanPdf(
+                namaKelas,
+                from,
+                to,
+                data
+            );
+
+            res.type("application/pdf");
+            res.header(
+                "Content-Disposition",
+                "attachment; filename=laporan-absensi-kelas.pdf"
+            );
+            res.raw().getOutputStream().write(pdf);
+
+            return res.raw();
+        });
+        
         // Mulai server dan pastikan siap sebelum keluar dari main thread.
         init();
         awaitInitialization();
         
         exception(RuntimeException.class, (ex, req, res) -> {
-            res.type("application/json");
-            if (ex.getCause() instanceof java.sql.SQLIntegrityConstraintViolationException) {
-                res.status(409); // Conflict
+            ex.printStackTrace();
+            Throwable cause = ex.getCause();
+
+            if (cause instanceof java.sql.SQLIntegrityConstraintViolationException sqlEx) {
+
+                String msg = sqlEx.getMessage();
+
+                // DUPLICATE PRESENSI
+                if (msg.contains("Duplicate entry")) {
+                    res.status(409);
+                    res.body(gson.toJson(new ErrorResponse(
+                        "Anda sudah melakukan absensi untuk pertemuan ini."
+                    )));
+                    return;
+                }
+
+                // FOREIGN KEY GAGAL
+                if (msg.contains("foreign key")) {
+                    res.status(400);
+                    res.body(gson.toJson(new ErrorResponse(
+                        "Data relasi tidak valid (kelas / mata kuliah tidak ditemukan)."
+                    )));
+                    return;
+                }
+
+                // CONSTRAINT LAIN
+                res.status(400);
                 res.body(gson.toJson(new ErrorResponse(
-                        "Data tidak dapat dihapus karena masih dipakai oleh tabel lain (foreign key)."
+                    "Data tidak valid: " + msg
                 )));
                 return;
             }
+
+            // ERROR SERVER LAIN
             res.status(500);
             res.body(gson.toJson(new ErrorResponse(
-                    "Terjadi kesalahan server: " + ex.getMessage()
+                "Terjadi kesalahan server: " + ex.getMessage()
             )));
         });
+
     }
 
     private void validateDosen(DosenRequest request) {

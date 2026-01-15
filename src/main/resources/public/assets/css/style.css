@@ -300,6 +300,12 @@ button {
     filter: brightness(1.03);
 }
 
+input.readonly {
+    background-color: #1f2937;
+    color: #9ca3af;
+    cursor: not-allowed;
+}
+
 .btn-secondary {
     background: rgba(15, 23, 42, 0.9);
     border: 1px solid rgba(148, 163, 184, 0.7);

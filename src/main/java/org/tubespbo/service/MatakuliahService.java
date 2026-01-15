@@ -30,7 +30,43 @@ public class MatakuliahService {
 
         return mk;
     }
+    
+    public List<Matakuliah> findByKelas(int idKelas) {
+        return matakuliahRepository.findByKelas(idKelas);
+    }
+    
+    public List<Matakuliah> listUntukUser(String role, String nip, Integer idKelas) {
 
+        // DOSEN → hanya MK yang dia ajar
+        if ("DOSEN".equals(role)) {
+            return matakuliahRepository.findByDosen(nip);
+        }
+
+        // ADMIN → SEMUA matakuliah (INI YANG KURANG)
+        if ("ADMIN".equals(role)) {
+            return matakuliahRepository.findAllMatkul();
+        }
+
+        // MAHASISWA → berdasarkan kelas
+        if (idKelas != null) {
+            return matakuliahRepository.findByKelas(idKelas);
+        }
+
+        // fallback aman
+        return List.of();
+    }
+
+    public List<Matakuliah> getByDosenAndKelas(String nip, int idKelas) {
+        if (nip == null || nip.isBlank()) {
+            throw new IllegalArgumentException("NIP dosen tidak valid");
+        }
+        if (idKelas <= 0) {
+            throw new IllegalArgumentException("ID kelas tidak valid");
+        }
+
+        return matakuliahRepository.findByDosenAndKelas(nip, idKelas);
+    }
+    
     // ---------------- UPDATE ----------------
     public boolean update(Matakuliah mk, List<String> nips) {
 

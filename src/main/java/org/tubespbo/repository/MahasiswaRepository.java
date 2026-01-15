@@ -47,6 +47,24 @@ public class MahasiswaRepository {
             throw new RuntimeException("Gagal mengambil mahasiswa", ex);
         }
     }
+    
+    public String findProdiByNim(String nim) {
+        String sql = "SELECT prodi FROM mahasiswa WHERE nim = ?";
+
+        try (Connection c = connectionProvider.getConnection();
+             PreparedStatement ps = c.prepareStatement(sql)) {
+
+            ps.setString(1, nim);
+            ResultSet rs = ps.executeQuery();
+
+            if (rs.next()) {
+                return rs.getString("prodi");
+            }
+            throw new RuntimeException("Mahasiswa tidak ditemukan");
+        } catch (SQLException ex) {
+            throw new RuntimeException("Gagal mengambil prodi mahasiswa", ex);
+        }
+    }
 
     public Optional<Mahasiswa> findByUsernameAndPassword(String username, String password) {
         String sql = "SELECT nim, nama_mahasiswa, prodi, username, password, id_kelas FROM mahasiswa WHERE username = ? AND password = ?";

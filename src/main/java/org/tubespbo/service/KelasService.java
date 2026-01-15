@@ -13,6 +13,7 @@ public class KelasService {
     public KelasService(KelasRepository kelasRepository) {
         this.kelasRepository = kelasRepository;
     }
+
     
     public boolean update(int idKelas, KelasRequest request) {
         Kelas kelas = new Kelas(

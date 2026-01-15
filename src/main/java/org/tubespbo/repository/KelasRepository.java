@@ -132,6 +132,65 @@ public class KelasRepository {
             throw new RuntimeException("Gagal mengambil daftar kelas", ex);
         }
     }
+    
+    public String findNamaKelasById(int idKelas) {
+        String sql = "SELECT nama_kelas FROM kelas WHERE id_kelas = ?";
+
+        try (Connection c = connectionProvider.getConnection();
+             PreparedStatement ps = c.prepareStatement(sql)) {
+
+            ps.setInt(1, idKelas);
+
+            ResultSet rs = ps.executeQuery();
+            if (rs.next()) {
+                return rs.getString("nama_kelas");
+            }
+
+            return "-";
+
+        } catch (SQLException e) {
+            throw new RuntimeException("Gagal mengambil nama kelas", e);
+        }
+    }
+    
+    public List<KelasResponse> findByDosen(String nip) {
+        String sql = """
+            SELECT DISTINCT
+                k.id_kelas,
+                k.nama_kelas,
+                k.angkatan,
+                k.prodi
+            FROM kelas k
+            JOIN matakuliah mk ON mk.id_kelas = k.id_kelas
+            JOIN matakuliah_dosen md ON md.kode_mk = mk.kode_mk
+            WHERE md.nip = ?
+            ORDER BY k.nama_kelas
+        """;
+
+        List<KelasResponse> result = new ArrayList<>();
+
+        try (
+            Connection c = connectionProvider.getConnection();
+            PreparedStatement ps = c.prepareStatement(sql)
+        ) {
+            ps.setString(1, nip);
+
+            ResultSet rs = ps.executeQuery();
+            while (rs.next()) {
+                result.add(new KelasResponse(
+                    rs.getInt("id_kelas"),
+                    rs.getString("nama_kelas"),
+                    rs.getInt("angkatan"),
+                    rs.getString("prodi")
+                ));
+            }
+
+            return result;
+
+        } catch (SQLException e) {
+            throw new RuntimeException("Gagal mengambil kelas dosen", e);
+        }
+    }
 
     private KelasResponse mapRow(ResultSet rs) throws SQLException {
         Integer idKelas   = rs.getInt("id_kelas");

@@ -75,13 +75,16 @@
                 <button class="nav-item" data-screen="edit-absensi-screen" data-role="ADMIN" id="nav-edit-absensi">
                     <span>🛠</span> <span>Perbaiki Absensi</span>
                 </button>
+                <button class="nav-item" data-screen="presensi-admin-screen" data-role="ADMIN" id="nav-presensi-admin">
+                    <span>📋</span> <span>Presensi Mahasiswa</span>
+                </button>
 
                 <!-- Menu DOSEN (Admin juga boleh akses) -->
                 <div class="sidebar-section-label">Dosen</div>
                 <button class="nav-item" data-screen="input-presensi-screen" data-role="DOSEN" id="nav-input-presensi">
                     <span>✏️</span> <span>Input Absensi</span>
                 </button>
-                <button class="nav-item" data-screen="rekap-screen" data-role="ADMIN_DOSEN" id="nav-rekap">
+                <button class="nav-item" data-screen="rekap-absensi-dosen" data-role="ADMIN_DOSEN" id="nav-rekap">
                     <span>📊</span> <span>Rekap Absensi</span>
                 </button>
                 <button class="nav-item" data-screen="laporan-screen" data-role="ADMIN_DOSEN" id="nav-laporan">
@@ -119,8 +122,8 @@
 
                     <form id="form-login" class="form">
                         <label class="form-group">
-                            <span>Username / NIM / NIP</span>
-                            <input type="text" name="username" placeholder="mis: admin / 130119xxxx / 1987xxxx" required>
+                            <span>Username</span>
+                            <input type="text" name="username" placeholder="mis: admin" required>
                         </label>
 
                         <label class="form-group">
@@ -548,6 +551,13 @@
                             </select>
                             <small class="muted">Diisi dari tabel <code>KELAS</code>.</small>
                         </label>
+                        
+                        <label class="form-group">
+                            <span>Mata Kuliah</span>
+                            <select name="kode_mk" id="select-mk" required disabled>
+                                <option value="">Pilih mata kuliah...</option>
+                            </select>
+                        </label>
 
                         <label class="form-group">
                             <span>NIM Mahasiswa</span>
@@ -584,47 +594,50 @@
             </section>
 
             <!-- ========== DOSEN/ADMIN: REKAP ABSENSI ========== -->
-            <section id="rekap-screen" class="screen">
+            <section id="rekap-absensi-dosen" class="screen">
                 <h2>Rekap Absensi</h2>
-                <p class="muted">Lihat daftar kehadiran mahasiswa berdasarkan kelas dan tanggal.</p>
+                <p class="muted">
+                    Rekap kehadiran mahasiswa berdasarkan mata kuliah.
+                </p>
 
                 <div class="card">
-                    <form id="form-rekap" class="form form-inline">
+                    <form id="form-rekap-dosen" class="form grid-2">
                         <label class="form-group">
-                            <span>Kelas</span>
-                            <select name="id_kelas" id="rekap-kelas" required>
-                                <option value="">Pilih kelas...</option>
+                            <span>Mata Kuliah</span>
+                            <select id="rekap-matakuliah" required>
+                                <option value="">Pilih Mata Kuliah</option>
                             </select>
                         </label>
+
                         <label class="form-group">
                             <span>Tanggal</span>
-                            <input type="date" name="tanggal" required>
+                            <input type="date" id="rekap-tanggal" required>
                         </label>
-                        <button type="submit" class="btn-secondary">
-                            <span>Lihat Rekap</span>
-                        </button>
                     </form>
+                    
+                    <button type="button" class="btn-primary mt-md" id="btn-rekap-dosen">
+                        Lihat Rekap
+                    </button>
 
-                    <div id="rekap-error" class="alert alert-danger" style="display:none;"></div>
-
-                    <div class="table-wrapper mt-md">
-                        <table class="table">
-                            <thead>
+                    <table class="table mt-lg">
+                        <thead>
                             <tr>
                                 <th>NIM</th>
                                 <th>Nama Mahasiswa</th>
+                                <th>Kelas</th>
                                 <th>Status</th>
                                 <th>Pertemuan</th>
                                 <th>Waktu</th>
                             </tr>
-                            </thead>
-                            <tbody id="rekap-body">
+                        </thead>
+                        <tbody id="rekap-body">
                             <tr>
-                                <td colspan="5" class="muted text-center">Silakan pilih kelas &amp; tanggal terlebih dahulu.</td>
+                                <td colspan="6" class="muted text-center">
+                                    Pilih mata kuliah dan tanggal
+                                </td>
                             </tr>
-                            </tbody>
-                        </table>
-                    </div>
+                        </tbody>
+                    </table>
                 </div>
             </section>
 
@@ -661,9 +674,9 @@
                         <table class="table">
                             <thead>
                             <tr>
-                                <th>ID</th>
+                                <th>Mata Kuliah</th>
                                 <th>NIM</th>
-                                <th>ID Kelas</th>
+                                <th>Kelas</th>
                                 <th>Tanggal</th>
                                 <th>Status</th>
                                 <th>Aksi</th>
@@ -672,6 +685,39 @@
                             <tbody id="edit-absensi-body">
                             <tr>
                                 <td colspan="6" class="muted text-center">Belum ada pencarian.</td>
+                            </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </section>
+            
+            <section id="presensi-admin-screen" class="screen">
+                <h2>Presensi Mahasiswa</h2>
+                <p class="muted">
+                    Daftar seluruh data presensi mahasiswa yang telah masuk.
+                </p>
+
+                <div class="card">
+                    <div class="table-wrapper">
+                        <table class="table">
+                            <thead>
+                            <tr>
+                                <th>NIM</th>
+                                <th>Nama Mahasiswa</th>
+                                <th>Kelas</th>
+                                <th>Mata Kuliah</th>
+                                <th>Status</th>
+                                <th>Pertemuan</th>
+                                <th>Tanggal</th>
+                                <th>Waktu</th>
+                            </tr>
+                            </thead>
+                            <tbody id="presensi-admin-body">
+                            <tr>
+                                <td colspan="8" class="muted text-center">
+                                    Memuat data presensi...
+                                </td>
                             </tr>
                             </tbody>
                         </table>
@@ -693,6 +739,13 @@
                                     <span>Kelas</span>
                                     <select name="id_kelas" id="online-kelas" required>
                                         <option value="">Pilih kelas yang sedang berlangsung...</option>
+                                    </select>
+                                </label>
+                                
+                                <label class="form-group">
+                                    <span>Mata Kuliah</span>
+                                    <select name="kode_mk" id="online-matakuliah" required disabled>
+                                        <option value="">Pilih mata kuliah...</option>
                                     </select>
                                 </label>
 
@@ -723,21 +776,20 @@
             <!-- ========== MAHASISWA: RIWAYAT ABSENSI ========== -->
             <section id="riwayat-screen" class="screen">
                 <h2>Riwayat Absensi Mahasiswa</h2>
-                <p class="muted">
-                    Mahasiswa dapat melihat riwayat kehadirannya berdasarkan mata kuliah dan pertemuan.
-                    Data diambil dari tabel <code>PRESENSI</code> (join ke MATAKULIAH / KELAS).
-                </p>
 
                 <div class="card">
-                    <form id="form-riwayat" class="form form-inline">
+
+                    <!-- KHUSUS ADMIN -->
+                    <div id="riwayat-admin-filter" style="display:none;" class="form-inline mb-md">
                         <label class="form-group">
                             <span>NIM Mahasiswa</span>
-                            <input type="text" name="nim" placeholder="mis: 130119xxxx" required>
+                            <input type="text" id="riwayat-nim-admin" placeholder="Masukkan NIM">
                         </label>
-                        <button type="submit" class="btn-secondary">
-                            <span>Ambil Riwayat</span>
-                        </button>
-                    </form>
+                    </div>
+
+                    <button class="btn-primary" id="btn-riwayat">
+                        Ambil Riwayat
+                    </button>
 
                     <div id="riwayat-error" class="alert alert-danger" style="display:none;"></div>
 
@@ -755,7 +807,7 @@
                             <tbody id="riwayat-body">
                             <tr>
                                 <td colspan="5" class="muted text-center">
-                                    Belum ada data. Cari berdasarkan NIM terlebih dahulu.
+                                    Klik "Ambil Riwayat"
                                 </td>
                             </tr>
                             </tbody>
@@ -763,6 +815,7 @@
                     </div>
                 </div>
             </section>
+
 
             <!-- ========== ADMIN/DOSEN: CETAK LAPORAN ========== -->
             <section id="laporan-screen" class="screen">

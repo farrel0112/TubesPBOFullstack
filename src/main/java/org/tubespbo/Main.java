@@ -54,12 +54,12 @@ public class Main {
         adminRepository.ensureDefaultAdmin();
 
         AuthService authService = new AuthService(adminRepository, dosenRepository, mahasiswaRepository);
-        DosenService dosenService = new DosenService(dosenRepository);
+        DosenService dosenService = new DosenService(dosenRepository, kelasRepository);
         MahasiswaService mahasiswaService = new MahasiswaService(mahasiswaRepository);
         MatakuliahService matakuliahService =
             new MatakuliahService(matakuliahRepository, matakuliahDosenRepository);
         KelasService kelasService = new KelasService(kelasRepository);
-        PresensiService presensiService = new PresensiService(presensiRepository);
+        PresensiService presensiService = new PresensiService(presensiRepository, kelasRepository);
 
         ApiServer apiServer = new ApiServer(authService, dosenService, mahasiswaService, matakuliahService, presensiService, kelasService);
         apiServer.start(apiPort);

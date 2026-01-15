@@ -9,6 +9,25 @@ const state = {
     dosen: []
 };
 
+const SESSION_KEY = "absensi_session_v1";
+
+function saveSession(user) {
+  localStorage.setItem(SESSION_KEY, JSON.stringify(user));
+}
+
+function loadSession() {
+  try {
+    const raw = localStorage.getItem(SESSION_KEY);
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+}
+
+function clearSession() {
+  localStorage.removeItem(SESSION_KEY);
+}
+
 function qs(sel) { return document.querySelector(sel); }
 function qsa(sel) { return document.querySelectorAll(sel); }
 
@@ -21,6 +40,22 @@ function showScreen(id) {
         const screen = btn.getAttribute("data-screen");
         btn.classList.toggle("active", screen === id);
     });
+    
+    if (id === "rekap-absensi-dosen") {
+        initRekapAbsensiDosen();
+    }
+    
+    if (id === "riwayat-screen") {
+        initRiwayatScreen();
+    }
+    
+    if (id === "presensi-admin-screen") {
+        loadPresensiAdmin();
+    }
+    
+    if (id === "input-presensi-screen") {
+        loadKelasDosen();
+    }
 }
 
 function showAlert(id, message) {
@@ -60,11 +95,19 @@ function showAlertAuto(id, message, timeout = 3000) {
 
 /* ============ FUNGSI API GENERIK ============ */
 
-async function apiGet(path) {
-    const res = await fetch(API_BASE + path);
-    if (!res.ok) throw new Error("GET " + path + " status " + res.status);
+async function apiGet(url) {
+    const res = await fetch(url, {
+        method: "GET",
+        credentials: "include" // 🔥 WAJIB
+    });
+
+    if (!res.ok) {
+        throw new Error("API error");
+    }
+
     return res.json();
 }
+
 
 async function apiPost(path, body) {
     const res = await fetch(API_BASE + path, {
@@ -118,6 +161,7 @@ async function handleLogin(e) {
 
         // Harapan: data.role = "ADMIN" | "DOSEN" | "MAHASISWA"
         state.user = data;
+        saveSession(data);
         // Kalau mahasiswa: anggap NIM datang di data.nim ATAU data.id ATAU data.username
         if (state.user.role === "MAHASISWA") {
             state.user.nim = state.user.nim || state.user.id || state.user.username || null;
@@ -154,31 +198,12 @@ async function handleLogin(e) {
 }
 
 function handleLogout() {
-    state.user = null;
-    qs("#user-pill").style.display = "none";
-
-    // 🔥 reset form login
-    const formLogin = qs("#form-login");
-    if (formLogin) {
-        formLogin.reset();            // kosongkan username + password
-    }
-    showAlert("login-error", null);    // hilangkan pesan error login kalau ada
-
-    // 🔥 optional: reset form register juga kalau mau
-    const formRegister = qs("#form-register");
-    if (formRegister) {
-        formRegister.reset();
-        const hiddenRole = document.getElementById("register-role");
-        if (hiddenRole) hiddenRole.value = "";
-        setRegisterRole("");  // sembunyikan semua field role
-        showAlert("register-error", null);
-        showAlert("register-success", null);
-    }
-
-    applyRoleVisibility();
-    showScreen("login-screen");
+  state.user = null;
+  clearSession();
+  qs("#user-pill").style.display = "none";
+  applyRoleVisibility();
+  showScreen("login-screen");
 }
-
 
 function applyRoleVisibility() {
     const role = state.user?.role || "GUEST";
@@ -233,6 +258,18 @@ async function loadDashboard() {
         console.error(err);
         showAlertAuto("dashboard-error", "Gagal memuat ringkasan. Pastikan API & database berjalan.", 3000);
     }
+}
+
+async function apiGet(url) {
+  const res = await fetch(url, {
+    headers: {
+      "X-Role": state.user?.role,
+      "X-NIP": state.user?.nip
+    }
+  });
+
+  if (!res.ok) throw new Error("API error");
+  return res.json();
 }
 
 async function loadKelas() {
@@ -388,30 +425,41 @@ async function hapusKelas(idKelas) {
     }
 }
 
+function initRiwayatScreen() {
+    const role = state.user?.role;
+    const adminFilter = qs("#riwayat-admin-filter");
 
-function renderKelasToSelect(ids) {
-    ids.forEach(id => {
-        const el = document.getElementById(id);
-        if (!el) return;
+    if (!adminFilter) return;
 
-        const optional = (id === "edit-kelas");
-        el.innerHTML = "";
+    if (role === "ADMIN") {
+        adminFilter.style.display = "flex";
+    } else {
+        adminFilter.style.display = "none";
+    }
+}
 
-        const opt = document.createElement("option");
-        opt.value = "";
-        opt.textContent = optional ? "Semua kelas" : "Pilih kelas...";
-        el.appendChild(opt);
+function renderKelasToSelect(selectIds = []) {
+    if (!Array.isArray(state.kelas)) return;
 
+    selectIds.forEach(id => {
+        const select = document.getElementById(id);
+        if (!select) return;
+
+        // RESET SEKALI
+        select.innerHTML = `<option value="">Pilih kelas...</option>`;
+
+        // ISI SEMUA KELAS
         state.kelas.forEach(k => {
-            const o = document.createElement("option");
-            const idKelas = k.id_kelas ?? k.idKelas;
-            const nama = k.nama_kelas || k.namaKelas || idKelas;
-            o.value = idKelas;
-            o.textContent = `${nama}`;
-            el.appendChild(o);
+            const opt = document.createElement("option");
+            opt.value = k.id_kelas ?? k.idKelas;
+            opt.textContent = k.nama_kelas ?? k.namaKelas ?? opt.value;
+            select.appendChild(opt);
         });
     });
+
+    console.log("KELAS DIRENDER KE SELECT:", state.kelas.length);
 }
+
 
 /* ============ ADMIN: KELOLA DOSEN ============ */
 
@@ -476,11 +524,35 @@ async function loadDosen() {
 function editDosenRow(nip, nama) {
     const form = qs("#form-dosen");
     if (!form) return;
+
+    // set mode edit
     form.mode.value = "edit";
     form.idDosen.value = nip;
+
+    // isi field
     form.nip.value = nip;
     form.nama_dosen.value = nama;
+
+    // 🔒 KUNCI FIELD NIP
+    form.nip.readOnly = true;          // tidak bisa diketik
+    form.nip.classList.add("readonly"); // opsional styling
+
     qs("#btn-dosen-text").textContent = "Simpan Perubahan";
+}
+
+function resetFormDosen() {
+    const form = qs("#form-dosen");
+    if (!form) return;
+
+    form.reset();
+    form.mode.value = "create";
+    form.idDosen.value = "";
+
+    // 🔓 BUKA KUNCI NIP
+    form.nip.readOnly = false;
+    form.nip.classList.remove("readonly");
+
+    qs("#btn-dosen-text").textContent = "Tambah Dosen";
 }
 
 async function simpanDosen(e) {
@@ -515,10 +587,7 @@ async function simpanDosen(e) {
             await apiPost("/dosen", payload);
             showAlertAuto("dosen-success", "Data dosen berhasil ditambahkan.");
         }
-        form.reset();
-        form.mode.value = "create";
-        form.idDosen.value = "";
-        qs("#btn-dosen-text").textContent = "Tambah Dosen";
+        resetFormDosen();     // ← KEMBALIKAN KE MODE NORMAL
         loadDosen();
     } catch (err) {
         console.error(err);
@@ -548,6 +617,7 @@ async function loadMahasiswa() {
 
     try {
         const data = await apiGet("/mahasiswa");
+        state.mahasiswa = Array.isArray(data) ? data : [];
         if (!Array.isArray(data) || data.length === 0) {
             tbody.innerHTML = `<tr><td colspan="3" class="muted text-center">Belum ada data mahasiswa.</td></tr>`;
             return;
@@ -563,7 +633,7 @@ async function loadMahasiswa() {
                 <td>${nama}</td>
                 <td>${prodi}</td>
                 <td>
-                    <button class="btn-secondary btn-sm" onclick="editMhsRow('${nim.replace(/'/g, "\\'")}', '${nama.replace(/'/g, "\\'")}')">Edit</button>
+                    <button class="btn-secondary btn-sm" onclick="editMhsRow('${nim.replace(/'/g, "\\'")}')">Edit</button>
                     <button class="btn-ghost btn-sm" onclick="hapusMahasiswa('${nim.replace(/'/g, "\\'")}')">Hapus</button>
                 </td>
             `;
@@ -576,15 +646,40 @@ async function loadMahasiswa() {
     }
 }
 
-function editMhsRow(nim, nama, prodi) {
+function editMhsRow(nim) {
     const form = qs("#form-mahasiswa");
     if (!form) return;
+
+    const mhs = state.mahasiswa.find(m =>
+        (m.nim || m.idMahasiswa) === nim
+    );
+    if (!mhs) return;
+
     form.mode.value = "edit";
     form.idMahasiswa.value = nim;
+
     form.nim.value = nim;
-    form.nama_mahasiswa.value = nama;
-    if (form.prodi) form.prodi.value = prodi || "";
+    form.nim.readOnly = true;
+    form.nim.classList.add("readonly");
+
+    form.nama_mahasiswa.value = mhs.nama_mahasiswa || mhs.namaMahasiswa || "";
+    form.prodi.value = mhs.prodi || "";
+
     qs("#btn-mhs-text").textContent = "Simpan Perubahan";
+}
+
+function resetFormMahasiswa() {
+    const form = qs("#form-mahasiswa");
+    if (!form) return;
+
+    form.reset();
+    form.mode.value = "create";
+    form.idMahasiswa.value = "";
+
+    form.nim.readOnly = false;
+    form.nim.classList.remove("readonly");
+
+    qs("#btn-mhs-text").textContent = "Tambah Mahasiswa";
 }
 
 async function simpanMahasiswa(e) {
@@ -621,10 +716,7 @@ async function simpanMahasiswa(e) {
             await apiPost("/mahasiswa", payload);
             showAlertAuto("mhs-success", "Data mahasiswa berhasil ditambahkan.");
         }
-        form.reset();
-        form.mode.value = "create";
-        form.idMahasiswa.value = "";
-        qs("#btn-mhs-text").textContent = "Tambah Mahasiswa";
+        resetFormMahasiswa();
         loadMahasiswa();
     } catch (err) {
         console.error(err);
@@ -745,7 +837,9 @@ function editMkRow(kode_mk) {
 
     form.mode.value = "edit";
     form.idMk.value = kode_mk;
-    form.kode_mk.value = mk.kode_mk || mk.kodeMk || "";
+    form.kode_mk.value = kode_mk;
+    form.kode_mk.readOnly = true;
+    form.kode_mk.classList.add("readonly");
     form.nama_mk.value = mk.nama_mk || mk.namaMk || mk.namaMatakuliah || "";
     form.sks.value = mk.sks ?? 3;
     form.id_kelas.value = mk.id_kelas ?? mk.idKelas ?? "";
@@ -754,6 +848,19 @@ function editMkRow(kode_mk) {
     document.getElementById("btn-mk-text").textContent = "Simpan Perubahan";
 }
 
+function resetFormMk() {
+    const form = qs("#form-mk");
+    if (!form) return;
+
+    form.reset();
+    form.mode.value = "create";
+    form.idMk.value = "";
+
+    form.kode_mk.readOnly = false;
+    form.kode_mk.classList.remove("readonly");
+
+    qs("#btn-mk-text").textContent = "Tambah Mata Kuliah";
+}
 
 async function simpanMk(e) {
     e.preventDefault();
@@ -802,14 +909,8 @@ async function simpanMk(e) {
             await apiPost("/matakuliah", payload);
             showAlertAuto("mk-success", "Mata kuliah berhasil ditambahkan.");
         }
-
-        form.reset();
-        form.mode.value = "create";
-        form.idMk.value = "";
-        document.getElementById("btn-mk-text").textContent = "Tambah Mata Kuliah";
-
-        loadMk(); // refresh tabel
-
+        resetFormMk();
+        loadMk();
     } catch (err) {
         console.error(err);
         showAlertAuto("mk-error", "Gagal menyimpan data mata kuliah.");
@@ -838,18 +939,20 @@ async function handleInputPresensi() {
 
     const form = qs("#form-input-presensi");
     const id_kelas = form.id_kelas.value;
+    const kode_mk = form.kode_mk.value;
     const nim = form.nim.value.trim();
     const status = form.status.value;
     const pertemuan_ke = form.pertemuan_ke.value;
     const tanggal = form.tanggal.value || null;
 
-    if (!id_kelas || !nim || !status || !pertemuan_ke) {
+    if (!id_kelas || !kode_mk || !nim || !status || !pertemuan_ke) {
         showAlertAuto("input-presensi-error", "Semua field wajib diisi kecuali tanggal.");
         return;
     }
 
     const payload = {
         idKelas: Number(id_kelas),
+        kodeMk: kode_mk,
         nim,
         status,
         pertemuanKe: Number(pertemuan_ke),
@@ -867,47 +970,114 @@ async function handleInputPresensi() {
     }
 }
 
-/* ============ DOSEN/ADMIN: REKAP ============ */
+async function loadKelasDosen() {
+    const select = qs("#select-kelas");
+    select.innerHTML = `<option value="">Pilih kelas...</option>`;
 
-async function handleRekap(e) {
-    e.preventDefault();
-    showAlertAuto("rekap-error", null);
+    const data = await apiGet("/dosen/kelas");
 
-    const form = e.target;
-    const id_kelas = form.id_kelas.value;
-    const tanggal = form.tanggal.value;
+    data.forEach(k => {
+        select.innerHTML += `
+            <option value="${k.idKelas}">
+                ${k.namaKelas}
+            </option>
+        `;
+    });
+}
 
-    if (!id_kelas || !tanggal) {
-        showAlertAuto("rekap-error", "Kelas dan tanggal wajib diisi.");
+
+function initRekapAbsensiDosen() {
+    loadMatakuliahRekap();
+
+    const btn = qs("#btn-rekap-dosen");
+    if (!btn) {
+        console.warn("Button rekap dosen tidak ditemukan");
         return;
     }
 
-    const tbody = qs("#rekap-body");
-    tbody.innerHTML = `<tr><td colspan="5" class="muted text-center">Memuat rekap...</td></tr>`;
+    btn.onclick = () => {
+        console.log("CLICK REKAP DOSEN");
+        handleRekapDosen();
+    };
+}
+
+async function loadMatakuliahRekap() {
+    const select = qs("#rekap-matakuliah");
+    if (!select) return;
+
+    select.innerHTML = `<option value="">Memuat...</option>`;
 
     try {
-        const data = await apiGet(`/presensi/rekap?id_kelas=${encodeURIComponent(id_kelas)}&tanggal=${encodeURIComponent(tanggal)}`);
+        const data = await apiGet("/matakuliah/rekap");
+
+        select.innerHTML = `<option value="">Pilih Mata Kuliah</option>`;
+
+        data.forEach(mk => {
+            const opt = document.createElement("option");
+            opt.value = mk.kodeMk ?? mk.kode_mk;
+            opt.textContent = `${mk.nama ?? mk.nama_mk} (${mk.kodeMk ?? mk.kode_mk})`;
+            select.appendChild(opt);
+        });
+
+    } catch (err) {
+        console.error(err);
+        select.innerHTML = `<option value="">Gagal memuat matakuliah</option>`;
+    }
+}
+
+async function handleRekapDosen() {
+    console.log("HANDLE REKAP DOSEN DIPANGGIL");
+
+    const kodeMk = qs("#rekap-matakuliah")?.value;
+    const tanggal = qs("#rekap-tanggal")?.value;
+    const tbody = qs("#rekap-body");
+
+    if (!kodeMk || !tanggal) {
+        tbody.innerHTML = `
+            <tr><td colspan="6" class="muted text-center">
+                Mata kuliah dan tanggal wajib dipilih
+            </td></tr>`;
+        return;
+    }
+
+    tbody.innerHTML = `
+        <tr><td colspan="6" class="muted text-center">
+            Memuat data...
+        </td></tr>`;
+
+    try {
+        const data = await apiGet(
+            `/presensi/rekap/matakuliah?kode_mk=${encodeURIComponent(kodeMk)}&tanggal=${tanggal}`
+        );
+
         if (!Array.isArray(data) || data.length === 0) {
-            tbody.innerHTML = `<tr><td colspan="5" class="muted text-center">Tidak ada data presensi pada hari tersebut.</td></tr>`;
+            tbody.innerHTML = `
+                <tr><td colspan="6" class="muted text-center">
+                    Tidak ada data absensi
+                </td></tr>`;
             return;
         }
+
         tbody.innerHTML = "";
         data.forEach(r => {
-            const nama = r.nama_mahasiswa ?? r.namaMahasiswa ?? r.nama ?? "";
             const tr = document.createElement("tr");
             tr.innerHTML = `
-                <td>${r.nim ?? ""}</td>
-                <td>${nama}</td>
-                <td>${r.status ?? ""}</td>
-                <td>${r.pertemuan_ke ?? r.pertemuanKe ?? ""}</td>
-                <td>${r.jam ?? r.waktuPresensi ?? ""}</td>
+                <td>${r.nim}</td>
+                <td>${r.mahasiswa}</td>
+                <td>${r.namaKelas}</td>
+                <td>${r.status}</td>
+                <td>${r.pertemuanKe}</td>
+                <td>${r.waktuPresensi}</td>
             `;
             tbody.appendChild(tr);
         });
+
     } catch (err) {
         console.error(err);
-        showAlertAuto("rekap-error", "Gagal memuat rekap. Sesuaikan endpoint di backend.");
-        tbody.innerHTML = `<tr><td colspan="5" class="muted text-center">Gagal memuat data.</td></tr>`;
+        tbody.innerHTML = `
+            <tr><td colspan="6" class="muted text-center">
+                Gagal memuat rekap
+            </td></tr>`;
     }
 }
 
@@ -932,7 +1102,8 @@ async function handleCariAbsensi(e) {
         if (id_kelas) params.append("id_kelas", id_kelas);
         if (tanggal) params.append("tanggal", tanggal);
 
-        const data = await apiGet(`/presensi/search?${params.toString()}`);
+        const data = await apiGet(`/presensi/rekap?${params.toString()}`);
+
         if (!Array.isArray(data) || data.length === 0) {
             tbody.innerHTML = `<tr><td colspan="6" class="muted text-center">Tidak ada data absensi yang cocok.</td></tr>`;
             return;
@@ -940,17 +1111,19 @@ async function handleCariAbsensi(e) {
         tbody.innerHTML = "";
         data.forEach(p => {
             const id = p.id_absensi ?? p.idAbsensi;
+            const status = (p.status || "").toUpperCase(); // ⬅️ PENTING
+
             const tr = document.createElement("tr");
             tr.innerHTML = `
-                <td>${id}</td>
+                <td>${p.matakuliah ?? "-"}</td>
                 <td>${p.nim ?? ""}</td>
-                <td>${p.id_kelas ?? p.idKelas ?? ""}</td>
+                <td>${p.namaKelas ?? "-"}</td>
                 <td>${p.tanggal ?? ""}</td>
                 <td>
-                    <select data-id="${id}" class="edit-status">
-                        <option value="HADIR" ${p.status === "HADIR" ? "selected" : ""}>Hadir</option>
-                        <option value="IZIN"  ${p.status === "IZIN"  ? "selected" : ""}>Izin</option>
-                        <option value="ALFA"  ${p.status === "ALFA"  ? "selected" : ""}>Alfa</option>
+                    <select class="edit-status" data-id="${id}">
+                        <option value="HADIR" ${status === "HADIR" ? "selected" : ""}>Hadir</option>
+                        <option value="IZIN"  ${status === "IZIN"  ? "selected" : ""}>Izin</option>
+                        <option value="ALFA"  ${status === "ALFA"  ? "selected" : ""}>Alfa</option>
                     </select>
                 </td>
                 <td>
@@ -977,8 +1150,6 @@ async function simpanPerbaikanAbsensi(id_absensi) {
     try {
         await apiPut(`/presensi/${encodeURIComponent(id_absensi)}`, { status });
         showAlertAuto("edit-absensi-success", "Status absensi berhasil diperbarui.");
-        form.reset();
-        form.mode.value = "create";
     } catch (err) {
         console.error(err);
         showAlertAuto("edit-absensi-error", "Gagal memperbarui status absensi.");
@@ -993,8 +1164,14 @@ async function handleAbsensiOnline() {
 
     const form = qs("#form-absensi-online");
     const id_kelas = form.id_kelas.value;
-    const pertemuan_ke = form.pertemuan_ke.value;
+    const pertemuanKe = Number(form.pertemuan_ke.value);
     const status = form.status.value; // 🔽 ambil dari select
+    const kodeMk = form.kode_mk.value;
+
+    if (!kodeMk) {
+        showAlertAuto("online-error", "Mata kuliah wajib dipilih.");
+        return;
+    }
 
     // hanya MAHASISWA (dan ADMIN kalau mau testing)
     if (!state.user || (state.user.role !== "MAHASISWA" && state.user.role !== "ADMIN")) {
@@ -1002,7 +1179,7 @@ async function handleAbsensiOnline() {
         return;
     }
 
-    if (!id_kelas || !pertemuan_ke || !status) {
+    if (!id_kelas || !pertemuanKe || !status) {
         showAlertAuto("online-error", "Kelas, pertemuan, dan status wajib diisi.");
         return;
     }
@@ -1016,10 +1193,11 @@ async function handleAbsensiOnline() {
 
     try {
         await apiPost("/presensi/mahasiswa", {
-            nim,
             idKelas: Number(id_kelas),
-            pertemuanKe: Number(pertemuan_ke),
-            status          // 🔽 kirim ke backend
+            kodeMk,
+            nim,
+            status,
+            pertemuanKe
         });
         showAlertAuto("online-success", "Absensi berhasil direkam.");
         form.reset();
@@ -1032,45 +1210,138 @@ async function handleAbsensiOnline() {
 
 /* ============ MAHASISWA: RIWAYAT ============ */
 
-async function handleRiwayat(e) {
-    e.preventDefault();
-    showAlertAuto("riwayat-error", null);
+async function handleRiwayatMahasiswa() {
+    const tbody = qs("#riwayat-body");
+    const errorBox = qs("#riwayat-error");
+    const role = state.user?.role;
 
-    const form = e.target;
-    const nim = form.nim.value.trim();
-    if (!nim) {
-        showAlertAuto("riwayat-error", "NIM wajib diisi.");
-        return;
+    if (errorBox) {
+        errorBox.style.display = "none";
+        errorBox.textContent = "";
     }
 
-    const tbody = qs("#riwayat-body");
-    tbody.innerHTML = `<tr><td colspan="5" class="muted text-center">Memuat data...</td></tr>`;
+    tbody.innerHTML = `
+        <tr>
+            <td colspan="5" class="muted text-center">
+                Memuat riwayat absensi...
+            </td>
+        </tr>
+    `;
 
     try {
-        const data = await apiGet(`/presensi/mahasiswa/${encodeURIComponent(nim)}`);
+        let url = "/presensi/riwayat";
+
+        // 🔐 ADMIN boleh kirim NIM
+        if (role === "ADMIN") {
+            const nim = qs("#riwayat-nim-admin")?.value;
+            if (!nim) {
+                throw new Error("NIM wajib diisi untuk admin");
+            }
+            url += `?nim=${encodeURIComponent(nim)}`;
+        }
+
+        // 🔐 MAHASISWA → TIDAK kirim NIM
+        const data = await apiGet(url);
+
         if (!Array.isArray(data) || data.length === 0) {
-            tbody.innerHTML = `<tr><td colspan="5" class="muted text-center">Tidak ada data presensi untuk NIM tersebut.</td></tr>`;
+            tbody.innerHTML = `
+                <tr>
+                    <td colspan="5" class="muted text-center">
+                        Tidak ada riwayat absensi
+                    </td>
+                </tr>
+            `;
             return;
         }
+
         tbody.innerHTML = "";
-        data.forEach(p => {
-            const namaMk = p.nama_mk ?? p.namaMk ?? p.namaMatakuliah ?? p.kode_mk ?? p.kodeMk ?? "";
+
+        data.forEach(r => {
             const tr = document.createElement("tr");
             tr.innerHTML = `
-                <td>${namaMk}</td>
-                <td>${p.pertemuan_ke ?? p.pertemuanKe ?? ""}</td>
-                <td>${p.status ?? ""}</td>
-                <td>${p.tanggal ?? ""}</td>
-                <td>${p.jam ?? p.waktuPresensi ?? ""}</td>
+                <td>${r.matakuliah ?? "-"}</td>
+                <td>${r.pertemuanKe ?? "-"}</td>
+                <td>${r.status ?? "-"}</td>
+                <td>${r.tanggal ?? "-"}</td>
+                <td>${r.waktuPresensi ?? "-"}</td>
             `;
             tbody.appendChild(tr);
         });
+
     } catch (err) {
         console.error(err);
-        showAlertAuto("riwayat-error", "Gagal mengambil riwayat absensi.");
-        tbody.innerHTML = `<tr><td colspan="5" class="muted text-center">Gagal memuat data.</td></tr>`;
+
+        tbody.innerHTML = `
+            <tr>
+                <td colspan="5" class="muted text-center">
+                    Gagal memuat data
+                </td>
+            </tr>
+        `;
+
+        if (errorBox) {
+            errorBox.style.display = "block";
+            errorBox.textContent =
+                err.message || "Gagal mengambil riwayat absensi.";
+        }
     }
 }
+
+async function loadPresensiAdmin() {
+    const tbody = qs("#presensi-admin-body");
+    if (!tbody) return;
+
+    tbody.innerHTML = `
+        <tr>
+            <td colspan="8" class="muted text-center">
+                Memuat data presensi...
+            </td>
+        </tr>
+    `;
+
+    try {
+        const data = await apiGet("/presensi");
+
+        if (!Array.isArray(data) || data.length === 0) {
+            tbody.innerHTML = `
+                <tr>
+                    <td colspan="8" class="muted text-center">
+                        Belum ada data presensi
+                    </td>
+                </tr>
+            `;
+            return;
+        }
+
+        tbody.innerHTML = "";
+
+        data.forEach(p => {
+            const tr = document.createElement("tr");
+            tr.innerHTML = `
+                <td>${p.nim}</td>
+                <td>${p.mahasiswa}</td>
+                <td>${p.namaKelas}</td>
+                <td>${p.matakuliah}</td>
+                <td>${p.status}</td>
+                <td>${p.pertemuanKe}</td>
+                <td>${p.tanggal}</td>
+                <td>${p.waktuPresensi}</td>
+            `;
+            tbody.appendChild(tr);
+        });
+
+    } catch (err) {
+        console.error(err);
+        tbody.innerHTML = `
+            <tr>
+                <td colspan="8" class="muted text-center">
+                    Gagal memuat data presensi
+                </td>
+            </tr>
+        `;
+    }
+}
+
 
 /* ============ LAPORAN ============ */
 
@@ -1214,11 +1485,26 @@ function setRegisterRole(role) {
     }
 }
 
+qs("#form-laporan").addEventListener("submit", e => {
+    e.preventDefault();
+
+    const form = e.target;
+    const idKelas = form.id_kelas.value;
+    const from = form.from.value;
+    const to = form.to.value;
+
+    const url =
+        `/laporan/pdf?id_kelas=${idKelas}&from=${from}&to=${to}`;
+
+    window.open(API_BASE + url, "_blank");
+});
+
 /* ============ INIT ============ */
 
 document.addEventListener("DOMContentLoaded", () => {
     loadKelas();
     loadMk();
+    loadMatakuliahRekap();
 
     const formLogin = qs("#form-login");
     if (formLogin) formLogin.addEventListener("submit", handleLogin);
@@ -1226,14 +1512,13 @@ document.addEventListener("DOMContentLoaded", () => {
     const btnLogout = qs("#btn-logout");
     if (btnLogout) btnLogout.addEventListener("click", handleLogout);
 
-    const formRiwayat = qs("#form-riwayat");
-    if (formRiwayat) formRiwayat.addEventListener("submit", handleRiwayat);
+    const btnRiwayat = qs("#btn-riwayat");
+    if (btnRiwayat) {
+        btnRiwayat.addEventListener("click", handleRiwayatMahasiswa);
+    }
 
     const btnSimpanPresensi = qs("#btn-simpan-presensi");
     if (btnSimpanPresensi) btnSimpanPresensi.addEventListener("click", handleInputPresensi);
-
-    const formRekap = qs("#form-rekap");
-    if (formRekap) formRekap.addEventListener("submit", handleRekap);
 
     const formCariAbsensi = qs("#form-cari-absensi");
     if (formCariAbsensi) formCariAbsensi.addEventListener("submit", handleCariAbsensi);
@@ -1272,10 +1557,99 @@ document.addEventListener("DOMContentLoaded", () => {
 
     const formRegister = document.getElementById("form-register");
     if (formRegister) formRegister.addEventListener("submit", handleRegister);
+    
+    const kelasSelect = qs("#select-kelas");
+    const mkSelect = qs("#select-mk");
+    const onlineKelas = qs("#online-kelas");
+    const onlineMk = qs("#online-matakuliah");
+
+    if (onlineKelas && onlineMk) {
+        onlineKelas.addEventListener("change", async e => {
+            const idKelas = e.target.value;
+
+            onlineMk.innerHTML = `<option value="">Memuat mata kuliah...</option>`;
+            onlineMk.disabled = true;
+
+            if (!idKelas) {
+                onlineMk.innerHTML = `<option value="">Pilih mata kuliah...</option>`;
+                return;
+            }
+
+            try {
+                const data = await apiGet(`/mahasiswa/matakuliah?id_kelas=${idKelas}`);
+
+                onlineMk.innerHTML = `<option value="">Pilih mata kuliah...</option>`;
+
+                data.forEach(mk => {
+                    const opt = document.createElement("option");
+                    opt.value = mk.kodeMk ?? mk.kode_mk;
+                    opt.textContent = mk.nama ?? mk.nama_mk;
+                    onlineMk.appendChild(opt);
+                });
+
+                onlineMk.disabled = false;
+
+            } catch (err) {
+                console.error(err);
+                onlineMk.innerHTML = `<option value="">Gagal memuat MK</option>`;
+            }
+        });
+    }
+
+    kelasSelect.addEventListener("change", async () => {
+        const idKelas = kelasSelect.value;
+
+        mkSelect.innerHTML = `<option value="">Memuat...</option>`;
+        mkSelect.disabled = true;
+
+        if (!idKelas) return;
+
+        try {
+            // 🔑 endpoint DOSEN
+            const data = await apiGet(`/dosen/matakuliah?id_kelas=${idKelas}`);
+
+            mkSelect.innerHTML = `<option value="">Pilih mata kuliah...</option>`;
+
+            data.forEach(mk => {
+                const opt = document.createElement("option");
+                opt.value = mk.kodeMk ?? mk.kode_mk;
+                opt.textContent = mk.nama ?? mk.nama_mk;
+                mkSelect.appendChild(opt);
+            });
+
+            mkSelect.disabled = false;
+
+        } catch (e) {
+            console.error(e);
+            mkSelect.innerHTML = `<option value="">Gagal memuat MK</option>`;
+        }
+    });
 
     setupSidebarToggle();
+    
+    const saved = loadSession();
+    if (saved) {
+      state.user = saved;
+
+      const displayName =
+        saved.name ||
+        saved.nama ||
+        saved.nama_mahasiswa ||
+        saved.nama_dosen ||
+        saved.username ||
+        "-";
+
+      qs("#user-name").textContent = displayName;
+      qs("#user-role").textContent = saved.role || "-";
+      qs("#user-pill").style.display = "inline-flex";
+    }
     applyRoleVisibility();   // awal: GUEST
-    showScreen("login-screen");
+    if (state.user) {
+      showScreen("dashboard-screen");
+      loadDashboard();
+    } else {
+      showScreen("login-screen");
+    }
 });
 
 /* biar fungsi yang dipanggil inline di HTML bisa diakses */

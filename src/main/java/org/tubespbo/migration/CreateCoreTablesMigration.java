@@ -106,6 +106,7 @@ public class CreateCoreTablesMigration implements Migration {
             """
             CREATE TABLE IF NOT EXISTS presensi (
                 id_absensi INT NOT NULL AUTO_INCREMENT,
+                kode_mk VARCHAR(20) NOT NULL,
                 id_kelas INT NOT NULL,
                 nim VARCHAR(30) NOT NULL,
                 status ENUM('Hadir','Izin','Alfa') NOT NULL,
@@ -113,14 +114,20 @@ public class CreateCoreTablesMigration implements Migration {
                 pertemuan_ke INT NOT NULL,
                 waktu_presensi TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
                 PRIMARY KEY (id_absensi),
-                UNIQUE KEY uc_presensi (id_kelas, nim, pertemuan_ke),
+                UNIQUE KEY uc_presensi (kode_mk, nim, pertemuan_ke),
                 KEY idx_presensi_nim (nim),
+                KEY idx_presensi_kelas (id_kelas),
+                KEY idx_presensi_mk (kode_mk),
                 CONSTRAINT fk_presensi_kelas
                     FOREIGN KEY (id_kelas) REFERENCES kelas(id_kelas)
                     ON DELETE CASCADE
                     ON UPDATE CASCADE,
                 CONSTRAINT fk_presensi_mahasiswa
                     FOREIGN KEY (nim) REFERENCES mahasiswa(nim)
+                    ON DELETE CASCADE
+                    ON UPDATE CASCADE,
+                CONSTRAINT fk_presensi_mk
+                    FOREIGN KEY (kode_mk) REFERENCES matakuliah(kode_mk)
                     ON DELETE CASCADE
                     ON UPDATE CASCADE
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
